@@ -212,9 +212,12 @@ case "${1:-}" in
   compat)
     # minibar-ops compat '<json-array-of-widget-ids>'
     #   -> JSON array: the subset of those ids whose OWN source calls
-    #      bar.shell.serviceFor(...)/firstPartyServiceFor(...) — the exact
-    #      pattern that silently breaks a widget's own service lookup when
-    #      hosted (see ManagerPanel.qml's knownBroken comment/round-3 notes).
+    #      serviceFor(...)/firstPartyServiceFor(...) — the pattern that
+    #      silently breaks a widget's own service lookup when hosted (see
+    #      ManagerPanel.qml). Matched on ANY receiver, not just `bar.shell.`:
+    #      Remote Stats calls it through a local `shell` variable and slipped
+    #      past the narrower pattern. `function serviceFor(` (a plugin's own
+    #      helper of that name) is excluded.
     #      A plugin id with no directory under ~/.config/omarchy/plugins
     #      (first-party widgets aren't laid out that way) is never flagged —
     #      read-only filesystem check, doesn't touch shell.json, no commit.
@@ -225,7 +228,7 @@ case "${1:-}" in
       [[ -n $id ]] || continue
       dir="$PLUGIN_DIR/$id"
       [[ -d $dir ]] || continue
-      grep -rlqE '\.shell\.(serviceFor|firstPartyServiceFor)\(' "$dir" --include='*.qml' 2>/dev/null && risky+=("$id")
+      grep -rlqP '(?<!function )\b(serviceFor|firstPartyServiceFor)\(' "$dir" --include='*.qml' 2>/dev/null && risky+=("$id")
     done < <(jq -r '.[]' <<<"$2")
     jq -cn --args '$ARGS.positional' "${risky[@]}" ;;
   *) echo "usage: minibar-ops create|set|apply|assign|unassign|dissolve|adopt|migrate|remember|forget|compat ..."; exit 1 ;;

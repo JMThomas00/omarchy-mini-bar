@@ -272,6 +272,7 @@ PanelWindow {
     hostBar: win.hostBarRef
     sectionName: win.sectionName
     memberIds: win.members.map(function(m) { return m.id })
+    popupEdge: win.realThickness + win.gap + (win.barVertical ? win.stripW : win.stripH)
     onPopoutDismissed: if (win.open) win.dismissed()
   }
 
@@ -518,24 +519,18 @@ PanelWindow {
           font.pixelSize: Style.font.body
         }
 
-        // Right/middle-click still goes straight to the hosted widget's own
-        // button (left is handled by dragHit above, which classifies its own
-        // press as a click vs. a drag before deciding what to do with it).
-        MouseArea {
-          visible: win.memberDisplay === "both"
-          x: cell.iconSlot + win.labelGap
-          width: parent.width - cell.iconSlot - win.labelGap
-          height: parent.height
-          acceptedButtons: Qt.RightButton | Qt.MiddleButton
-          onClicked: function(mouse) { memberBar.pressFirstTargetIn(cell.hosted, mouse.button) }
-        }
-
+        // The live widget always spans the WHOLE cell, so its own button —
+        // which first-party popups center their card under — covers the icon
+        // AND the name. In "both" mode it used to be squeezed into the icon
+        // slot, so popups hung centered under the icon alone, visibly
+        // left-shifted from the cell. Right/middle-click and scroll land on
+        // the widget directly anywhere in the cell, same as "native" mode.
         Loader {
           id: memberLoader
           z: 2
           x: 0
           y: 0
-          width: win.memberDisplay === "both" ? cell.iconSlot : parent.width
+          width: parent.width
           height: parent.height
           opacity: win.memberDisplay === "name" ? 0 : 1
           sourceComponent: win.serviceRef ? win.serviceRef.componentFor(cell.modelData.id) : null
@@ -544,6 +539,24 @@ PanelWindow {
             if ("moduleName" in item) item.moduleName = cell.modelData.id
             if ("settings" in item) item.settings = win._settingsFor(cell.modelData)
           }
+        }
+
+        // "both" mode: the widget above paints its icon centered across the
+        // full cell, where the name label sits. Hide that paint (hideSource
+        // only skips rendering — the widget keeps taking input everywhere in
+        // the cell) and show a live crop of its centered icon in the
+        // left-hand slot instead.
+        ShaderEffectSource {
+          readonly property bool active: win.memberDisplay === "both" && cell.hosted !== null
+          visible: active
+          z: 1
+          x: 0
+          y: 0
+          width: cell.iconSlot
+          height: parent.height
+          sourceItem: active ? memberLoader : null
+          hideSource: active
+          sourceRect: Qt.rect((cell.width - cell.iconSlot) / 2, 0, cell.iconSlot, cell.height)
         }
 
         // Drag-to-reorder, left button only. Sits above everything else in the

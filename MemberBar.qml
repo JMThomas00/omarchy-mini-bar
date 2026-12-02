@@ -39,6 +39,15 @@ QtObject {
   // strip already sizes columns off that.
   readonly property bool vertical: false
   readonly property int barSize: hostBar ? hostBar.barSize : 26
+  // Distance from the bar's screen edge to the mini-bar strip's OUTER edge,
+  // set by MiniBar. Since Omarchy 4.5, first-party PopupCard/KeyboardPanel
+  // place their card at `bar.barSizeFor(screen)` (falling back to barSize)
+  // from the screen edge rather than reading the anchor window's thickness.
+  // Reporting the real bar's size there dropped member popups right under the
+  // real bar, on top of the strip. Only popup placement calls barSizeFor —
+  // `barSize` stays the real bar size so widgets still size themselves to it.
+  property real popupEdge: 0
+  function barSizeFor(screenName) { return popupEdge > 0 ? popupEdge : barSize }
   readonly property bool transparent: hostBar ? hostBar.transparent : false
   readonly property bool foregroundAnimationEnabled: hostBar ? hostBar.foregroundAnimationEnabled : true
   readonly property bool centerSectionRevealHeld: false
@@ -52,7 +61,15 @@ QtObject {
   readonly property var layoutConfig: {
     var base = hostBar && hostBar.layoutConfig ? hostBar.layoutConfig : ({})
     var out = { left: (base.left || []).slice(), centerBegin: (base.centerBegin || []).slice(), center: (base.center || []).slice(), centerEnd: (base.centerEnd || []).slice(), right: (base.right || []).slice() }
-    var section = out[sectionName] ? sectionName : "left"
+    // Never a center section, though. Several widgets (Uplink, Waveform,
+    // Linecast) center their card on the SCREEN when they sit in a center
+    // section — and treat any section they don't recognise (centerBegin,
+    // centerEnd) as center too. That suits the real bar, but in the strip
+    // every member's popup should hang centered under its own cell, so report
+    // the nearest side instead.
+    var section = sectionName === "centerBegin" ? "left"
+      : sectionName.indexOf("center") === 0 ? "right"
+      : (out[sectionName] ? sectionName : "left")
     for (var i = 0; i < memberIds.length; i++) out[section].push({ id: memberIds[i] })
     return out
   }
