@@ -55,6 +55,7 @@ A few Omarchy Marketplace plugins hit this as of this writing (confirmed, not ne
 (Uptime Kuma's icon only appearing when something it's monitoring is actually down is separate and by design on that plugin's own part — not a Mini-Bar compatibility issue, just worth knowing if you group it and don't see it right away.)
 
 A couple of other honest limits, while on the subject:
+- A widget that's on your bar more than once (say, two separately configured copies of the same stock widget) can't be grouped. Groups track members by widget id, so Mini-Bar couldn't tell the copies apart and grouping one would drop the other. The manager lists it as `⊘ on your bar N times` with ADD disabled. Remove the extra copy first, or leave that widget on the bar.
 - Multi-monitor setups haven't been extensively tested — developed and verified day to day on a single-monitor machine.
 - A group with a very large member list makes the manager panel a long scroll. Nothing breaks, it just isn't a compact list past a certain size.
 

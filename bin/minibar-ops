@@ -63,6 +63,13 @@ DEFS='
     ($gid | vid) as $gid | ($wid | vid) as $wid
     | if $wid == $self then error("Mini-Bar cannot hold itself") else . end
     | need($gid) as $probe
+    # Everything is keyed by widget id, so two independently configured
+    # instances of one widget (e.g. a stock widget placed twice with different
+    # settings) cannot be told apart: grouping "one" would silently drop the
+    # other. Refuse instead of guessing.
+    | ( ([.bar.layout[][] | select(isself | not) | select(eid == $wid)] | length)
+      + ([.bar.layout[][] | select(isself) | (.members // [])[] | select(.id == $wid)] | length) ) as $copies
+    | if $copies > 1 then error("\($wid) is on your bar \($copies) times -- Mini-Bar can only group a widget that appears once. Remove the extra copies first.") else . end
     | ( [.bar.layout[][] | select(eid == $wid)][0]
         // [.bar.layout[][] | select(isself) | (.members // [])[] | select(.id == $wid)][0]
         // {id: $wid} | asobj ) as $entry

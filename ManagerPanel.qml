@@ -379,6 +379,18 @@ KeyboardPanel {
     var have = {}
     var out = []
     var sections = ["left", "centerBegin", "center", "centerEnd", "right"]
+    // How many times each id sits on the bar. Groups are keyed by widget id,
+    // so a widget placed more than once (e.g. two independently configured
+    // stock Indicators) can't be grouped without losing the other copy --
+    // list it once, explain, and don't offer ADD (minibar-ops refuses too).
+    var copies = {}
+    for (var c = 0; c < sections.length; c++) {
+      var ca = layout[sections[c]] || []
+      for (var ci = 0; ci < ca.length; ci++) {
+        var cid = typeof ca[ci] === "string" ? ca[ci] : (ca[ci] ? ca[ci].id : "")
+        if (cid) copies[cid] = (copies[cid] || 0) + 1
+      }
+    }
     for (var s = 0; s < sections.length; s++) {
       var arr = layout[sections[s]] || []
       for (var i = 0; i < arr.length; i++) {
@@ -387,7 +399,10 @@ KeyboardPanel {
         if (!svc || svc.componentFor(id) === null) continue
         have[id] = true
         var cat = svc.categoryOf(id)
-        out.push({ id: id, name: svc.displayName(id), category: cat, suggested: cats[cat] === true, warning: panel.warningFor(id) })
+        var dup = copies[id] > 1
+        out.push({ id: id, name: svc.displayName(id), category: cat, suggested: cats[cat] === true,
+                   blocked: dup ? "on your bar " + copies[id] + " times -- remove the extra copies to group it" : "",
+                   warning: panel.warningFor(id) })
       }
     }
     // Plain alphabetical — easier to scan for one specific plugin by name than
@@ -957,7 +972,16 @@ KeyboardPanel {
                   text: modelData.name + "   " + (modelData.suggested ? "★ " : "") + modelData.category.toUpperCase()
                 }
                 Text {
-                  visible: modelData.warning !== ""
+                  visible: modelData.blocked !== ""
+                  width: parent.width
+                  wrapMode: Text.WordWrap
+                  color: panel.dim
+                  font.family: panel.mono
+                  font.pixelSize: Style.font.caption
+                  text: "⊘ " + modelData.blocked
+                }
+                Text {
+                  visible: modelData.blocked === "" && modelData.warning !== ""
                   width: parent.width
                   wrapMode: Text.WordWrap
                   color: Color.urgent
@@ -971,6 +995,8 @@ KeyboardPanel {
                 anchors.top: parent.top
                 text: "+ ADD"
                 bordered: true
+                enabled: modelData.blocked === ""
+                opacity: enabled ? 1 : 0.35
                 foreground: modelData.warning !== "" ? Color.urgent : panel.accent
                 onClicked: panel.stageAdd(modelData.id)
               }
