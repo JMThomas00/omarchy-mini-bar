@@ -53,9 +53,67 @@ QtObject {
     return m ? m[1] : text
   }
 
+  // Omarchy 4.6 compiles a third-party bar widget only while it sits in
+  // bar.layout; anywhere else (incl. the top-level plugins[] entry every group
+  // member is parked in) it is registered as metadata only, component null.
+  // So when the catalog has no component, compile the member's own barWidget
+  // entry point here, once per id. Async: componentFor() returns null until it
+  // is ready, then `_lazy` is reassigned and every binding using it re-runs.
+  property var _lazy: ({})          // id -> ready Component
+  property var _lazyTried: ({})     // id -> true once a compile was started (or failed)
+  property var _lazyQueue: []
+  property Component _manifestReader: Component { FileView { blockLoading: true; blockAllReads: true } }
+
   function componentFor(id) {
-    var entry = widgets[String(id)]
-    return entry ? entry.component : null
+    var key = String(id)
+    var entry = widgets[key]
+    if (!entry) return null
+    if (entry.component) return entry.component
+    var lazy = _lazy[key]
+    if (lazy) return lazy
+    // Called from bindings: queue the work rather than change state here.
+    if (!_lazyTried[key] && _lazyQueue.indexOf(key) === -1) {
+      _lazyQueue.push(key)
+      Qt.callLater(_drainLazy)
+    }
+    return null
+  }
+
+  function _drainLazy() {
+    var ids = _lazyQueue
+    _lazyQueue = []
+    for (var i = 0; i < ids.length; i++) _compileMember(ids[i])
+  }
+
+  function _compileMember(key) {
+    if (_lazyTried[key]) return
+    var entry = widgets[key]
+    if (!entry || entry.component) return
+    _lazyTried[key] = true
+    var dir = String(entry.metadata && entry.metadata.sourceDir || "").replace(/\/$/, "")
+    if (!dir) { console.log("[minibar] no sourceDir for " + key); return }
+    var ep = ""
+    var reader = _manifestReader.createObject(root, { path: dir + "/manifest.json" })
+    try { ep = String(JSON.parse(reader.text()).entryPoints.barWidget || "") } catch (e) {}
+    reader.destroy()
+    if (!ep || ep.charAt(0) === "/" || ep.split("/").indexOf("..") !== -1) {
+      console.log("[minibar] no usable barWidget entry point for " + key)
+      return
+    }
+    var comp = Qt.createComponent("file://" + dir + "/" + ep, Component.Asynchronous)
+    function finish() {
+      if (comp.status === Component.Loading) return
+      if (comp.status === Component.Ready) {
+        var next = ({})
+        for (var k in root._lazy) next[k] = root._lazy[k]
+        next[key] = comp
+        root._lazy = next
+      } else {
+        console.log("[minibar] could not compile " + key + ": " + comp.errorString())
+      }
+    }
+    if (comp.status === Component.Loading) comp.statusChanged.connect(finish)
+    else finish()
   }
 
   function metaFor(id) {
